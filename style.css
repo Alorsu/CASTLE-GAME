@@ -1,0 +1,87 @@
+.hidden { display: none; }
+body {
+  font-family: Arial, sans-serif;
+  background: #f0f0f5;
+}
+header {
+  background: #4a90e2;
+  color: white;
+  padding: 10px 20px;
+  position: fixed; top:0; left:0; right:0;
+  display: flex; justify-content: space-between; align-items: center;
+  z-index: 100;
+}
+.container {
+  padding: 80px 20px 20px;
+  max-width: 900px;
+  margin: auto;
+}
+section {
+  background: white;
+  padding: 15px;
+  margin-bottom: 20px;
+  border-radius: 8px;
+}
+.castle-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+}
+.castle {
+  text-align: center;
+  margin: 10px;
+}
+.castle-emoji {
+  font-size: 48px;
+}
+.hp-bar {
+  width: 120px;
+  height: 12px;
+  background: #ddd;
+  border-radius: 6px;
+  margin: 6px auto;
+  overflow: hidden;
+}
+.hp-fill {
+  height: 100%;
+  background: #4caf50;
+  transition: width 0.3s;
+}
+.settings, .operation, .allocation {
+  margin-bottom: 10px;
+}
+.settings label, .operation label {
+  margin-right: 10px;
+}
+select, input[type=text], input[type=color], button {
+  font-size: 1em;
+  padding: 6px;
+  margin-right: 5px;
+}
+.question {
+  font-size: 1.4em;
+  margin: 10px 0;
+}
+#feedback {
+  height: 1.2em;
+  font-size: 1.1em;
+  margin-top: 5px;
+}
+.correct { color: green; }
+.wrong   { color: red; }
+
+/* Make the top bar smaller */
+header {
+  padding: 5px 20px;      /* less vertical padding */
+  height: 50px;           /* fixed height */
+}
+
+/* Ensure page content (and the config panel) starts below the header */
+.container {
+  padding-top: 60px;      /* should be header height + some breathing room */
+}
+
+/* Position the settings panel just under the header */
+#configPanel {
+  top: 50px !important;   /* match the header height */
+}

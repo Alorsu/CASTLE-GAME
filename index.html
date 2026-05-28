@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Destroy the Castle - Offline Game</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; background: #f0f0f5; }
+    header {
+      background: #4a90e2;
+      color: white;
+      padding: 5px 20px;
+      height: 40px;
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 100;
+    }
+    header h1 { font-size: 1.2em; }
+    header button { background: transparent; border: none; color: white; font-size: 1.2em; cursor: pointer; }
+    #configPanel {
+      position: absolute;
+      top: 40px;
+      left: 20px; right: 20px;
+      background: white;
+      padding: 15px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      display: none;
+      z-index: 200;
+    }
+    .container {
+      padding: 50px 20px 20px;
+      max-width: 900px;
+      margin: auto;
+    }
+    section { background: white; padding: 15px; margin-bottom: 20px; border-radius: 8px; }
+    .castle-status { display: flex; flex-wrap: wrap; justify-content: space-around; }
+    .castle { text-align: center; margin: 10px; }
+    .castle-emoji { font-size: 48px; }
+    .hp-bar { width: 120px; height: 12px; background: #ddd; border-radius: 6px; margin: 6px auto; overflow: hidden; }
+    .hp-fill { height: 100%; transition: width 0.3s; }
+    .players-list { list-style: none; margin: 6px 0; padding: 0; font-size: 0.9em; }
+    .players-list li { margin: 2px 0; }
+    .settings, .operation, .allocation { margin-bottom: 10px; }
+    .settings label, .operation label { margin-right: 10px; }
+    select, input[type=text], input[type=color], button { font-size: 1em; padding: 6px; margin-right: 5px; }
+    .question { font-size: 1.4em; margin: 10px 0; }
+    #feedback { height: 1.2em; font-size: 1.1em; margin-top: 5px; }
+    .correct { color: green; }
+    .wrong { color: red; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Destroy the Castle (Offline)</h1>
+    <button id="toggleConfig">☰ Settings</button>
+  </header>
+
+  <section id="configPanel">
+    <h3>Question Configuration</h3>
+    <label>Time per question:
+      <select id="timeSelect"><option>10</option><option selected>15</option><option>20</option></select> seconds
+    </label>
+    <label>Points per question:
+      <select id="pointsSelect"><option>5</option><option selected>10</option><option>15</option></select>
+    </label>
+
+    <h3>Castle Setup</h3>
+    <div id="groupsList"></div>
+    <label>Castle Name:
+      <input type="text" id="castleName" placeholder="Name">
+    </label>
+    <label>Players (comma-separated):
+      <input type="text" id="playersInput" placeholder="Alice, Bob">
+    </label>
+    <label>Color:
+      <input type="color" id="castleColor" value="#4caf50">
+    </label>
+    <button id="addGroup">Add Castle</button>
+  </section>
+
+  <div class="container">
+    <section class="castle-status" id="castleStatus"></section>
+
+    <section class="operation">
+      <div class="settings">
+        <label>Active Castle:
+          <select id="activeSelect"><option value="">-- select --</option></select>
+        </label>
+      </div>
+      <div class="settings">
+        <label>Op:</label>
+        <select id="opType">
+          <option>Sum</option><option>Subtract</option><option>Multiply</option><option>Divide</option><option>LCM</option><option>GCF</option><option>Simplify</option>
+        </select>
+        <input type="text" id="operand1" placeholder="Operand 1">
+        <input type="text" id="operand2" placeholder="Operand 2">
+        <button id="startBtn">Start</button>
+      </div>
+      <div class="question" id="questionText">Press Start...</div>
+      <div>
+        <input type="text" id="answerInput" placeholder="Answer">
+        <button id="submitBtn">Submit</button>
+      </div>
+      <div id="feedback"></div>
+    </section>
+
+    <section class="allocation">
+      <h3>Allocate Points</h3>
+      <p>Earned: <span id="pointsEarned">0</span></p>
+      <label>Attack/Defense:</label>
+      <input type="range" id="allocSlider" min="0" max="0" value="0">
+      <span id="atkVal">0</span> atk / <span id="defVal">0</span> def
+      <button id="confirmAllocation">Confirm</button>
+    </section>
+
+    <section class="summary">
+      <h3>Round Summary</h3>
+      <ul id="summaryList"></ul>
+    </section>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const toggleBtn = document.getElementById('toggleConfig');
+      const configPanel = document.getElementById('configPanel');
+      toggleBtn.addEventListener('click', e => { e.stopPropagation(); configPanel.style.display = configPanel.style.display === 'block' ? 'none' : 'block'; });
+      document.body.addEventListener('click', () => configPanel.style.display = 'none');
+      configPanel.addEventListener('click', e => e.stopPropagation());
+
+      function parseOperand(s) {
+        const cleaned = s.replace(/,/g, '');
+        if (cleaned.includes('/')) {
+          const [n, d] = cleaned.split('/').map(Number);
+          return n / d;
+        }
+        return Number(cleaned);
+      }
+      function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+      function lcm(a, b) { return Math.abs(a * b) / gcd(a, b); }
+      function simplifyFrac(s) { const [n, d] = s.split('/').map(Number); const g = gcd(n, d); return `${n/g}/${d/g}`; }
+
+      let groups = [], editing = null;
+      let correctAns = null, pointsEarned = 0;
+
+      const groupsList    = document.getElementById('groupsList');
+      const castleName    = document.getElementById('castleName');
+      const playersInput  = document.getElementById('playersInput');
+      const castleColor   = document.getElementById('castleColor');
+      const addGroupBtn   = document.getElementById('addGroup');
+      const timeSelect    = document.getElementById('timeSelect');
+      const pointsSelect  = document.getElementById('pointsSelect');
+      const activeSelect  = document.getElementById('activeSelect');
+      const opType        = document.getElementById('opType');
+      const operand1      = document.getElementById('operand1');
+      const operand2      = document.getElementById('operand2');
+      const startBtn      = document.getElementById('startBtn');
+      const questionText  = document.getElementById('questionText');
+      const answerInput   = document.getElementById('answerInput');
+      const submitBtn     = document.getElementById('submitBtn');
+      const feedback      = document.getElementById('feedback');
+      const pointsEarnedEl= document.getElementById('pointsEarned');
+      const allocSlider   = document.getElementById('allocSlider');
+      const atkVal        = document.getElementById('atkVal');
+      const defVal        = document.getElementById('defVal');
+      const confirmAlloc  = document.getElementById('confirmAllocation');
+
+      function renderGroups() {
+        groupsList.innerHTML = groups.map((g,i) =>
+          `<div><strong>${g.name}</strong> (<span style="color:${g.color}">■</span>) – ${g.players.join(', ')} <button data-i="${i}" class="edit">Edit</button> <button data-i="${i}" class="del">Delete</button></div>`
+        ).join('');
+        document.querySelectorAll('.edit').forEach(b => b.onclick = () => onEdit(+b.dataset.i));
+        document.querySelectorAll('.del').forEach(b => b.onclick = () => onDelete(+b.dataset.i));
+      }
+
+      function renderCastles() {
+        document.getElementById('castleStatus').innerHTML = groups.map((g) =>
+          `<div class="castle">` +
+            `<div class="castle-emoji" style="color:${g.color}">🏰</div>` +
+            `<div class="hp-bar"><div class="hp-fill" style="width:${g.hp}%; background:${g.color};"></div></div>` +
+            `<ul class="players-list">${g.players.map(p=>`<li class="player-name" style="color:${g.color}">${p}</li>`).join('')}</ul>` +
+            `<p>${g.name} – ${g.hp}/100</p>` +
+          `</div>`
+        ).join('');
+      }
+
+      function renderActiveOptions() {
+        activeSelect.innerHTML = '<option value="">-- select --</option>' + groups.map((g,i) =>
+          `<option value="${i}">${g.name}</option>`
+        ).join('');
+      }
+      function updateAll() { renderGroups(); renderCastles(); renderActiveOptions(); }
+
+      function onEdit(i) {
+        editing = i; castleName.value = groups[i].name; playersInput.value = groups[i].players.join(', '); castleColor.value = groups[i].color; addGroupBtn.textContent = 'Update Castle';
+      }
+      function onDelete(i) {
+        groups.splice(i,1); if(editing===i) editing=null; addGroupBtn.textContent = 'Add Castle'; updateAll();
+      }
+
+      addGroupBtn.onclick = () => {
+        const n = castleName.value.trim();
+        const ps = playersInput.value.split(',').map(s=>s.trim()).filter(Boolean);
+        const c = castleColor.value;
+        if(!n||!ps.length) return;
+        if(editing===null) groups.push({name:n,players:ps,color:c,hp:100});
+        else{groups[editing]={...groups[editing],name:n,players:ps,color:c};editing=null;}
+        castleName.value='';playersInput.value='';castleColor.value='#4caf50';addGroupBtn.textContent='Add Castle';updateAll();
+      };
+
+      opType.onchange = () => operand2.disabled = opType.value==='Simplify';
+      startBtn.onclick = () => {
+        const type=opType.value,a=operand1.value.trim(),b=operand2.value.trim();if(!a||(type!=='Simplify'&&!b))return;questionText.textContent=type==='Simplify'?`Simplify ${a}`:`${a} ${type} ${b}`;try{if(['Sum','Subtract','Multiply','Divide'].includes(type)){const x=parseOperand(a),y=parseOperand(b);correctAns=type==='Sum'?x+y:type==='Subtract'?x-y:type==='Multiply'?x*y:x/y;}else if(['LCM','GCF'].includes(type)){const x=parseOperand(a),y=parseOperand(b);correctAns=type==='LCM'?lcm(x,y):gcd(x,y);}else correctAns=simplifyFrac(a);}catch{correctAns=null;}feedback.textContent='';answerInput.value='';pointsEarned=0;pointsEarnedEl.textContent='0';allocSlider.max=0;allocSlider.value=0;atkVal.textContent='0';defVal.textContent='0';
+      };
+      submitBtn.onclick = () => {const u=answerInput.value.trim();let ok=false;if(typeof correctAns==='number'){ok=Math.abs(parseOperand(u)-correctAns)<1e-6;}else ok=u.replace(/,/g,'')===correctAns;if(ok){pointsEarned=Number(pointsSelect.value);feedback.textContent='Correct!';feedback.className='correct';}else{pointsEarned=0;feedback.textContent=`Wrong! Ans: ${correctAns}`;feedback.className='wrong';}pointsEarnedEl.textContent=pointsEarned;allocSlider.max=pointsEarned;allocSlider.value=Math.floor(pointsEarned/2);allocSlider.dispatchEvent(new Event('input'));};
+      allocSlider.oninput = e => {const atk=+e.target.value;atkVal.textContent=atk;defVal.textContent=pointsEarned-atk;};
+      confirmAllocation.onclick = () => {const idx=activeSelect.value;if(idx==='')return;const atk=+atkVal.textContent,def=+defVal.textContent;groups[idx].hp=Math.min(100,groups[idx].hp+def);groups.forEach((g,i)=>{if(i!=idx)g.hp=Math.max(0,g.hp-atk);});updateAll();};
+
+      updateAll();
+    });
+  </script>
+</body>
+</html>
